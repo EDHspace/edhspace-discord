@@ -4,9 +4,9 @@ import { snowflake } from "./interactions.ts";
 
 export async function register(args: string[], env: NodeJS.ProcessEnv, send: typeof fetch = fetch) {
     if (!args.length) return JSON.stringify(commands, null, 2);
-    if (args[0] !== "--apply" || !(args.length === 1 ||
+    if (args[0] !== "--apply" || !((args.length === 2 && args[1] === "--global") ||
         (args.length === 3 && args[1] === "--guild" && snowflake(args[2])))) {
-        throw new Error("Usage: npm run commands -- [--apply [--guild GUILD_ID]]");
+        throw new Error("Usage: npm run commands -- --apply --guild GUILD_ID or --apply --global");
     }
     if (!snowflake(env.DISCORD_APPLICATION_ID) || !env.DISCORD_BOT_TOKEN?.trim()) {
         throw new Error("Registration requires DISCORD_APPLICATION_ID and DISCORD_BOT_TOKEN.");

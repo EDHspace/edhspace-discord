@@ -166,12 +166,12 @@ it("previews offline and registers only after explicit opt-in, without deleting 
     const env = { DISCORD_APPLICATION_ID: "123", DISCORD_BOT_TOKEN: "test-token" };
     const preview = JSON.parse(await register([], {}, noRequests));
     assert.deepEqual(preview.map((c: { name: string }) => c.name), ["loggame", "stats", "pod"]);
-    for (const args of [["--guild", "456"], ["--apply", "--guild", "abc"], ["--apply", "--all"]]) {
+    for (const args of [["--apply"], ["--guild", "456"], ["--apply", "--guild"], ["--apply", "--guild", "abc"], ["--apply", "--all"]]) {
         await assert.rejects(register(args, env, noRequests), /Usage/);
     }
-    await assert.rejects(register(["--apply"], {}, noRequests), /requires/);
+    await assert.rejects(register(["--apply", "--global"], {}, noRequests), /requires/);
     for (const guild of [false, true]) {
-        await register(guild ? ["--apply", "--guild", "456"] : ["--apply"], env, async (url, init) => {
+        await register(guild ? ["--apply", "--guild", "456"] : ["--apply", "--global"], env, async (url, init) => {
             assert.equal(url, `https://discord.com/api/v10/applications/123${guild ? "/guilds/456" : ""}/commands`);
             assert.equal(init?.method, "POST");
             assert.equal(init.redirect, "error");
@@ -183,5 +183,5 @@ it("previews offline and registers only after explicit opt-in, without deleting 
         });
     }
     assert.equal(calls, 6);
-    await assert.rejects(register(["--apply"], env, async () => new Response("sensitive error", { status: 429 })), /HTTP 429/);
+    await assert.rejects(register(["--apply", "--guild", "456"], env, async () => new Response("sensitive error", { status: 429 })), /HTTP 429/);
 });

@@ -36,10 +36,12 @@ Command registration is separate from startup and installation. Preview with `np
 
 ```sh
 npm run commands -- --apply --guild GUILD_ID   # one pilot server
-npm run commands -- --apply                   # global commands for guild installs
+npm run commands -- --apply --global          # only for an explicitly authorized general rollout
 ```
 
 These commands upsert `/pod`, `/stats` and `/loggame` by name without deleting other commands. Registration can partially succeed; check the chosen scope before retrying. Don't publish the token or give it to the browser.
+
+For private testing, repeat the `--guild` command for each selected server. Install Board State in each server and pair it with a different test pod; do not disconnect the first server to add the next. Use `/stats` to check the destination before saving a real result. A game submitted during testing is saved to the paired pod's real history.
 
 ## Service contract
 
