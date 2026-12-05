@@ -144,8 +144,8 @@ it("returns plain service errors privately and fails closed on malformed replies
 
 it("offers the signed-out overview button only for a matching command and destination", async () => {
     const shared = `https://edhspace.com/pods/360a8cd4-fd77-4c48-bb3e-632a2aab61dd/shared#token=${"Z".repeat(43)}`;
-    for (const [name, url] of [["overview", shared], ["loggame", shared], ["overview", link],
-        ["overview", shared.replace(".com/", ".com.example/")]]) {
+    for (const [name, url] of [["stats", shared], ["loggame", shared], ["stats", link],
+        ["stats", shared.replace(".com/", ".com.example/")]]) {
         let body;
         const answer = run({ ...base, data: { type: 1, name } }, async (_, init) => {
             if (init?.method !== "PATCH") return Response.json({ message: "Open the overview.", url });
@@ -154,9 +154,9 @@ it("offers the signed-out overview button only for a matching command and destin
         });
         assert.deepEqual(answer.reply, { type: 5, data: { flags: 64 } });
         await answer.finish!();
-        assert.deepEqual(body, name === "overview" && url === shared
+        assert.deepEqual(body, name === "stats" && url === shared
             ? { content: "Open the overview.", allowed_mentions: { parse: [] },
-                components: [{ type: 1, components: [{ type: 2, style: 5, label: "View pod overview", url }] }] }
+                components: [{ type: 1, components: [{ type: 2, style: 5, label: "View pod stats", url }] }] }
             : { content: "EDHspace couldn't complete this command. Try again in a moment.", allowed_mentions: { parse: [] } });
     }
 });
@@ -165,7 +165,7 @@ it("previews offline and registers only after explicit opt-in, without deleting 
     let calls = 0;
     const env = { DISCORD_APPLICATION_ID: "123", DISCORD_BOT_TOKEN: "test-token" };
     const preview = JSON.parse(await register([], {}, noRequests));
-    assert.deepEqual(preview.map((c: { name: string }) => c.name), ["loggame", "overview", "pod"]);
+    assert.deepEqual(preview.map((c: { name: string }) => c.name), ["loggame", "stats", "pod"]);
     for (const args of [["--guild", "456"], ["--apply", "--guild", "abc"], ["--apply", "--all"]]) {
         await assert.rejects(register(args, env, noRequests), /Usage/);
     }

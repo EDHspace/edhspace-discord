@@ -29,7 +29,7 @@ export function signed(key: KeyObject, bytes: Buffer, stamp?: string, signature?
 
 function commandError(data: unknown, permissions: unknown) {
     if (object(data) && data.type === 1) {
-        if ((data.name === "loggame" || data.name === "overview") && data.options === undefined) return;
+        if ((data.name === "loggame" || data.name === "stats") && data.options === undefined) return;
         if (data.name === "pod" && Array.isArray(data.options) && data.options.length === 1) {
             const sub = data.options[0];
             if (object(sub) && sub.type === 1 && (sub.name === "connect" || sub.name === "disconnect")) {
@@ -44,7 +44,7 @@ function commandError(data: unknown, permissions: unknown) {
             }
         }
     }
-    return "This command isn't available. Choose /overview, /loggame or a /pod command.";
+    return "This command isn't available. Choose /stats, /loggame or a /pod command.";
 }
 
 const messageData = (content: string) => ({ content, allowed_mentions: { parse: [] } });
@@ -82,10 +82,10 @@ async function result(bytes: Buffer, signature: string, stamp: string, send: typ
             !/^[\p{L}\p{M}\p{N} ,.'’“”!?():;–—/-]+$/u.test(text) ||
             /(?:[.:]\S|\/\/)/u.test(text)) return messageData(unavailable);
         if (!res.ok || value.url === undefined) return messageData(text);
-        const pattern = command === "overview" ? overview : command === "loggame" ? grant : null;
+        const pattern = command === "stats" ? overview : command === "loggame" ? grant : null;
         if (typeof value.url !== "string" || !pattern?.test(value.url)) return messageData(unavailable);
         return { ...messageData(text), components: [{ type: 1, components: [
-            { type: 2, style: 5, label: command === "overview" ? "View pod overview" : "Record a game", url: value.url },
+            { type: 2, style: 5, label: command === "stats" ? "View pod stats" : "Record a game", url: value.url },
         ] }] };
     } catch { return messageData(unavailable); }
 }

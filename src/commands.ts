@@ -9,8 +9,8 @@ export const commands = [
     },
     {
         ...guildCommand,
-        name: "overview",
-        description: "View your pod's shared overview and insights without signing in.",
+        name: "stats",
+        description: "View your pod's stats without signing in.",
     },
     {
         ...guildCommand,
