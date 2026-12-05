@@ -1,36 +1,48 @@
 # EDHspace Discord
 
-A proposed Discord app for recording a pod's games on [EDHspace](https://edhspace.com). The app will open the web tracker rather than ask players to fill out a second game form in chat.
+A guild-only Discord app for recording a pod's games on [EDHspace](https://edhspace.com). This repository provides the interaction adapter, not a hosted app or a game database. Running tests does not install or register anything.
 
-**Status:** this repository contains the pilot design and slash command definitions. There is no installable app, hosted interaction endpoint, or live pairing yet.
+## Pod commands
 
-## How the pilot will work
+- **`/pod connect code:<code>`** — A pod leader gets an expiring pairing code on EDHspace. A member with **Manage Server** pairs the Discord server with that code.
+- **`/loggame`** — Any member of the paired server can request a private link to the web tracker. The first person to claim it can record one Commander game, Pauper EDH game, or draft result without an EDHspace account. Run the command again for the next game.
+- **`/pod disconnect`** — A member with **Manage Server** disconnects the server and invalidates unused links.
 
-1. A pod leader opts in on EDHspace. A Discord server manager pairs that server with the pod using an expiring code.
-2. Any member of the paired server runs `/loggame`. Only that member sees the reply with the tracker link. No EDHspace account is required.
-3. The first person to claim the link can submit one Commander game, Pauper EDH game, or draft result. They can choose existing players and decks or add new ones, just as on the signed-in tracker. New managed players and decks remain in the pod.
-4. The result appears once in the pod's history and stats. Run `/loggame` again for the next result.
+Only the person running a command sees its reply. Treat an unclaimed link like a password: forwarding it lets the recipient claim it. Opening a preview must not claim it. A link doesn't grant pod membership, reveal secret decks, or allow changes to game history.
 
-The link is a bearer credential: forwarding an unclaimed link gives the recipient the ability to log that result. A link preview must not claim it. The Discord user who requested the link is not necessarily the person who submitted it or a participant in the game.
+## Run locally
 
-## Implementation boundary
-
-| Discord app (this repository) | EDHspace service |
-| --- | --- |
-| Define guild-only commands, verify signed interactions, and reply privately. | Verify Discord's signed request independently and enforce the active pairing. |
-| Forward the original signed interaction to the configured EDHspace origin. | Issue and redeem short-lived, single-use grants; serve only the form data needed to record a result. |
-| Handle Discord acknowledgement deadlines and report service failures without exposing links or tokens. | Validate and atomically save the result and any new players/decks. Retried submissions must not create duplicates. |
-
-Neither the app nor a tracker link confers pod membership, access to secret decks, or permission to edit game history. The integration does not need to read channel messages or enumerate server members. Either side must be able to disconnect the pairing and invalidate outstanding links.
-
-## Command definitions
-
-[`src/commands.ts`](src/commands.ts) defines the proposed global application commands. They are restricted to guild installs and guild contexts. `/pod connect` and `/pod disconnect` default to members with **Manage Server**; the future handler must also enforce that permission on every setup request.
-
-To print the command definitions locally with Node.js 24 or later:
+Use Node.js **24.2 or newer**. No packages, build step, or gateway connection required.
 
 ```sh
-node --input-type=module -e 'import { commands } from "./src/commands.ts"; console.log(JSON.stringify(commands, null, 2))'
+npm test              # temporary local sockets and keys; no external API calls
+npm run commands      # print command definitions only
+npm start             # requires the two adapter settings below
 ```
 
-Printing definitions does not register commands or contact Discord. Next steps are the signed interaction handler, the EDHspace pairing and grant contract, then a test-server pilot. See Discord's [application command reference](https://docs.discord.com/developers/interactions/application-commands).
+Set `DISCORD_APPLICATION_ID` (application ID) and `DISCORD_PUBLIC_KEY` (64 hex characters from the app's General Information page). `PORT` defaults to 3000. No bot token is needed by the running adapter. Use a long-running Node process: it finishes private replies after acknowledging the HTTP request.
+
+For an authorized pilot, expose **`POST /interactions`** behind HTTPS. Configure that public URL as the app's **Interactions Endpoint URL** in Discord. Preserve the request bytes and the `X-Signature-Ed25519` and `X-Signature-Timestamp` headers. The adapter verifies Ed25519 over `timestamp || original bytes`, requires a timestamp within five minutes and checks the application ID before responding to PING. Keep the host clock synchronized.
+
+### Installation and registration (operator opt-in)
+
+Use **Guild Install** with both `bot` and `applications.commands` scopes. Select **no additional bot permissions** (permissions integer `0`) and **no privileged intents**. No channel reading or member enumeration is needed. A server manager must install the bot for EDHspace to verify live guild membership.
+
+Command registration is separate from startup and installation. Preview with `npm run commands`. Only when authorized, supply `DISCORD_APPLICATION_ID` and `DISCORD_BOT_TOKEN` from your secret manager and explicitly choose a scope:
+
+```sh
+npm run commands -- --apply --guild GUILD_ID   # one pilot server
+npm run commands -- --apply                   # global commands for guild installs
+```
+
+These commands upsert `/pod` and `/loggame` by name without deleting other commands. Registration can partially succeed; check the chosen scope before retrying. Don't publish the token or give it to the browser.
+
+## Service contract
+
+For a supported guild command, the adapter checks server context and setup permissions, then acknowledges with an ephemeral deferred reply. It POSTs the **unchanged request body** and both signature headers to `https://edhspace.com/api/pods?discord=interaction` without following redirects. No shared signing secret or bot authorization header is forwarded.
+
+EDHspace independently verifies the signature, freshness, app, command, permissions and active pairing. The pilot service is restricted by **server-only** `DISCORD_POD_ID`; it uses **server-only** `DISCORD_BOT_TOKEN` to check live bot guild membership on claim and submit and must fail closed after uninstall or if verification fails. EDHspace owns pairing, grant expiry, one-time claims and idempotent result storage; a fresh signature alone does not prevent duplicate delivery.
+
+Return JSON `{ "message": "..." }` for success, with an optional `url`; return `{ "error": "..." }` with a non-2xx status for failure. Use short plain text without markup, embedded links, codes or tokens. The adapter allows only the exact link form `https://edhspace.com/pod-log#<uuid>.<43 base64url characters>`. The fragment stays out of normal web requests. The adapter edits the original private reply, disables mentions and suppresses link previews. Invalid replies, timeouts and network errors produce a generic private message; failed delivery is never retried in a public channel.
+
+Don't enable request/response body logging, fetch tracing, or webhook URL logging on the adapter or proxy. Interaction tokens, pairing codes and tracker links are credentials. Test locally before an authorized test-server pilot; the offline suite doesn't certify a deployed service or Discord configuration.

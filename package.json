@@ -1,0 +1,11 @@
+{
+  "name": "edhspace-discord",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24.2" },
+  "scripts": {
+    "start": "node src/server.ts",
+    "test": "node --test test/*.test.ts",
+    "commands": "node src/register.ts"
+  }
+}
