@@ -2,7 +2,10 @@
   "name": "edhspace-discord",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24.2" },
+  "engines": { "node": "24.x" },
+  "dependencies": {
+    "@vercel/functions": "3.12.1"
+  },
   "scripts": {
     "start": "node src/server.ts",
     "test": "node --test test/*.test.ts",

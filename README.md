@@ -12,7 +12,7 @@ Only the person running a command sees its reply. Treat an unclaimed link like a
 
 ## Run locally
 
-Use Node.js **24.2 or newer**. No packages, build step, or gateway connection required.
+Use Node.js **24.x** and `npm ci`. No gateway connection is required.
 
 ```sh
 npm test              # temporary local sockets and keys; no external API calls
@@ -20,7 +20,9 @@ npm run commands      # print command definitions only
 npm start             # requires the two adapter settings below
 ```
 
-Set `DISCORD_APPLICATION_ID` (application ID) and `DISCORD_PUBLIC_KEY` (64 hex characters from the app's General Information page). `PORT` defaults to 3000. No bot token is needed by the running adapter. Use a long-running Node process: it finishes private replies after acknowledging the HTTP request.
+Set `DISCORD_APPLICATION_ID` (application ID) and `DISCORD_PUBLIC_KEY` (64 hex characters from the app's General Information page). `PORT` defaults to 3000. No bot token is needed by the running adapter.
+
+On Vercel, import this repository as a separate project, set those two variables for production and deploy `main`. Set Discord's **Interactions Endpoint URL** to `https://<production-host>/api/interactions`, accessible without a Vercel login. The function verifies the original bytes and uses `waitUntil` to complete the deferred private reply. The standalone Node server below is an alternative, not a second service requirement.
 
 For an authorized pilot, expose **`POST /interactions`** behind HTTPS. Configure that public URL as the app's **Interactions Endpoint URL** in Discord. Preserve the request bytes and the `X-Signature-Ed25519` and `X-Signature-Timestamp` headers. The adapter verifies Ed25519 over `timestamp || original bytes`, requires a timestamp within five minutes and checks the application ID before responding to PING. Keep the host clock synchronized.
 

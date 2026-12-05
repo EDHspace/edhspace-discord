@@ -1,0 +1,5 @@
+{
+  "framework": null,
+  "outputDirectory": "public",
+  "functions": { "api/interactions.ts": { "maxDuration": 30 } }
+}
