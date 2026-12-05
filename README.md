@@ -4,6 +4,8 @@ A guild-only Discord app for recording a pod's games on [EDHspace](https://edhsp
 
 ## Pod commands
 
+- **`/overview`** — Any member of the paired server can get a read-only overview link when the pod leader has enabled overview sharing. Anyone with the link can open it without signing in. **Revoke all overview links** disables it until the leader creates a new overview link.
+
 - **`/pod connect code:<code>`** — A pod leader gets an expiring pairing code on EDHspace. A member with **Manage Server** pairs the Discord server with that code.
 - **`/loggame`** — Any member of the paired server can request a private link to the web tracker. The first person to claim it can record one Commander game, Pauper EDH game, or draft result without an EDHspace account. Run the command again for the next game.
 - **`/pod disconnect`** — A member with **Manage Server** disconnects the server and invalidates unused links.
@@ -37,7 +39,7 @@ npm run commands -- --apply --guild GUILD_ID   # one pilot server
 npm run commands -- --apply                   # global commands for guild installs
 ```
 
-These commands upsert `/pod` and `/loggame` by name without deleting other commands. Registration can partially succeed; check the chosen scope before retrying. Don't publish the token or give it to the browser.
+These commands upsert `/pod`, `/overview` and `/loggame` by name without deleting other commands. Registration can partially succeed; check the chosen scope before retrying. Don't publish the token or give it to the browser.
 
 ## Service contract
 
@@ -45,6 +47,6 @@ For a supported guild command, the adapter checks server context and setup permi
 
 EDHspace independently verifies the signature, freshness, app, command, permissions and active pairing. The pilot service is restricted by **server-only** `DISCORD_POD_ID`; it uses **server-only** `DISCORD_BOT_TOKEN` to check live bot guild membership on claim and submit and must fail closed after uninstall or if verification fails. EDHspace owns pairing, grant expiry, one-time claims and idempotent result storage; a fresh signature alone does not prevent duplicate delivery.
 
-Return JSON `{ "message": "..." }` for success, with an optional `url`; return `{ "error": "..." }` with a non-2xx status for failure. Use short plain text without markup, embedded links, codes or tokens. The adapter allows only the exact link form `https://edhspace.com/pod-log#<uuid>.<43 base64url characters>`. The fragment stays out of normal web requests. The adapter edits the original private reply, disables mentions and suppresses link previews. Invalid replies, timeouts and network errors produce a generic private message; failed delivery is never retried in a public channel.
+Return JSON `{ "message": "..." }` for success, with an optional `url`; return `{ "error": "..." }` with a non-2xx status for failure. Use short plain text without markup, embedded links, codes or tokens. The adapter accepts only `https://edhspace.com/pod-log#<uuid>.<token>` for `/loggame` and `https://edhspace.com/pods/<uuid>/shared#token=<token>` for `/overview`; both tokens are 43 base64url characters. The fragment stays out of normal web requests. The adapter edits the original private reply, disables mentions and suppresses link previews. Invalid replies, timeouts and network errors produce a generic private message; failed delivery is never retried in a public channel.
 
 Don't enable request/response body logging, fetch tracing, or webhook URL logging on the adapter or proxy. Interaction tokens, pairing codes and tracker links are credentials. Test locally before an authorized test-server pilot; the offline suite doesn't certify a deployed service or Discord configuration.

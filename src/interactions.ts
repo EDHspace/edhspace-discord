@@ -4,6 +4,7 @@ import { Buffer } from "node:buffer";
 const service = "https://edhspace.com/api/pods?discord=interaction";
 const unavailable = "EDHspace couldn't complete this command. Try again in a moment.";
 const grant = /^https:\/\/edhspace\.com\/pod-log#[\da-fA-F]{8}-(?:[\da-fA-F]{4}-){3}[\da-fA-F]{12}\.[A-Za-z0-9_-]{43}$/;
+const overview = /^https:\/\/edhspace\.com\/pods\/[\da-fA-F]{8}-(?:[\da-fA-F]{4}-){3}[\da-fA-F]{12}\/shared#token=[A-Za-z0-9_-]{43}$/;
 const object = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 export const snowflake = (x: unknown): x is string => typeof x === "string" && /^[1-9]\d{0,19}$/.test(x);
 
@@ -28,7 +29,7 @@ export function signed(key: KeyObject, bytes: Buffer, stamp?: string, signature?
 
 function commandError(data: unknown, permissions: unknown) {
     if (object(data) && data.type === 1) {
-        if (data.name === "loggame" && data.options === undefined) return;
+        if ((data.name === "loggame" || data.name === "overview") && data.options === undefined) return;
         if (data.name === "pod" && Array.isArray(data.options) && data.options.length === 1) {
             const sub = data.options[0];
             if (object(sub) && sub.type === 1 && (sub.name === "connect" || sub.name === "disconnect")) {
@@ -43,7 +44,7 @@ function commandError(data: unknown, permissions: unknown) {
             }
         }
     }
-    return "This command isn't available. Choose /loggame or a /pod command.";
+    return "This command isn't available. Choose /overview, /loggame or a /pod command.";
 }
 
 const messageData = (content: string) => ({ content, allowed_mentions: { parse: [] } });
@@ -66,7 +67,7 @@ async function smallJson(response: Response): Promise<unknown> {
     }
 }
 
-async function result(bytes: Buffer, signature: string, stamp: string, send: typeof fetch) {
+async function result(bytes: Buffer, signature: string, stamp: string, send: typeof fetch, command: unknown) {
     try {
         const res = await send(service, {
             method: "POST", redirect: "error", signal: AbortSignal.timeout(10000),
@@ -76,14 +77,15 @@ async function result(bytes: Buffer, signature: string, stamp: string, send: typ
         const value = await smallJson(res);
         if (!object(value)) return messageData(unavailable);
         const text = value[res.ok ? "message" : "error"];
-        // Only the separate grant field may introduce a link or Discord markup.
+        // Only the separate URL field may introduce a link.
         if (typeof text !== "string" || !text.trim() || text.length > 1500 ||
             !/^[\p{L}\p{M}\p{N} ,.'’“”!?():;–—/-]+$/u.test(text) ||
             /(?:[.:]\S|\/\/)/u.test(text)) return messageData(unavailable);
         if (!res.ok || value.url === undefined) return messageData(text);
-        if (typeof value.url !== "string" || !grant.test(value.url)) return messageData(unavailable);
+        const pattern = command === "overview" ? overview : command === "loggame" ? grant : null;
+        if (typeof value.url !== "string" || !pattern?.test(value.url)) return messageData(unavailable);
         return { ...messageData(text), components: [{ type: 1, components: [
-            { type: 2, style: 5, label: "Record a game", url: value.url },
+            { type: 2, style: 5, label: command === "overview" ? "View pod overview" : "Record a game", url: value.url },
         ] }] };
     } catch { return messageData(unavailable); }
 }
@@ -106,6 +108,7 @@ export function interaction(settings: ReturnType<typeof config>, bytes: Buffer, 
     }
     const error = commandError(body.data, body.member.permissions);
     if (error) return { status: 200, reply: privateReply(error) };
+    const command = object(body.data) ? body.data.name : undefined;
     const token = body.token;
     if (typeof token !== "string" || !/^[A-Za-z0-9._-]{1,512}$/.test(token) || token === "." || token === "..") {
         return { status: 400, reply: {} };
@@ -113,7 +116,7 @@ export function interaction(settings: ReturnType<typeof config>, bytes: Buffer, 
     return {
         status: 200, reply: { type: 5, data: { flags: 64 } },
         async finish() {
-            const data = await result(bytes, signature!, stamp!, send);
+            const data = await result(bytes, signature!, stamp!, send, command);
             const res = await send(`https://discord.com/api/v10/webhooks/${settings.applicationId}/${token}/messages/@original`, {
                 method: "PATCH", redirect: "error", signal: AbortSignal.timeout(5000),
                 headers: { "content-type": "application/json" }, body: JSON.stringify(data),

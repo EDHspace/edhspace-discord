@@ -9,6 +9,11 @@ export const commands = [
     },
     {
         ...guildCommand,
+        name: "overview",
+        description: "View your pod's shared overview and insights without signing in.",
+    },
+    {
+        ...guildCommand,
         name: "pod",
         description: "Manage this server's EDHspace pod connection.",
         default_member_permissions: "32", // MANAGE_GUILD
