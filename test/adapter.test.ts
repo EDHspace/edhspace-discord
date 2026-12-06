@@ -185,21 +185,22 @@ it("previews offline and registers only after explicit opt-in, without deleting 
             return new Response();
         });
 
-        it("renders a bounded native session summary with no mention parsing", async () => {
-            const shared = `https://edhspace.com/pods/360a8cd4-fd77-4c48-bb3e-632a2aab61dd/shared#token=${"Z".repeat(43)}`;
-            const message = "Friday · Last session · 2026-12-05\n3 games · 1 draw\n1. Quinn — 1 win / 3 games (33%)";
-            let body;
-            const answer = run({ ...base, data: {type: 1, name: "lastsession"} }, async (_, init) => {
-                if (init?.method !== "PATCH") return Response.json({message, url: shared});
-                body = JSON.parse(String(init.body));
-                return new Response();
-            });
-            assert.deepEqual(answer.reply, {type: 5, data: {flags: 64}});
-            await answer.finish!();
-            assert.equal(body.content, message);
-            assert.deepEqual(body.allowed_mentions, {parse: []});
-        });
     }
     assert.equal(calls, 6);
     await assert.rejects(register(["--apply", "--guild", "456"], env, async () => new Response("sensitive error", { status: 429 })), /HTTP 429/);
+});
+
+it("renders a bounded native session summary with no mention parsing", async () => {
+    const shared = `https://edhspace.com/pods/360a8cd4-fd77-4c48-bb3e-632a2aab61dd/shared#token=${"Z".repeat(43)}`;
+    const message = "Friday · Last session · 2026-12-05\n3 games · 1 draw\n1. Quinn — 1 win / 3 games (33%)";
+    let body;
+    const answer = run({ ...base, data: { type: 1, name: "lastsession" } }, async (_, init) => {
+        if (init?.method !== "PATCH") return Response.json({ message, url: shared });
+        body = JSON.parse(String(init.body));
+        return new Response();
+    });
+    assert.deepEqual(answer.reply, { type: 5, data: { flags: 64 } });
+    await answer.finish!();
+    assert.equal(body.content, message);
+    assert.deepEqual(body.allowed_mentions, { parse: [] });
 });
