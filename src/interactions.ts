@@ -29,7 +29,7 @@ export function signed(key: KeyObject, bytes: Buffer, stamp?: string, signature?
 
 function commandError(data: unknown, permissions: unknown) {
     if (object(data) && data.type === 1) {
-        if ((data.name === "loggame" || data.name === "stats") && data.options === undefined) return;
+        if (["loggame", "stats", "standings", "lastsession"].includes(String(data.name)) && data.options === undefined) return;
         if (data.name === "pod" && Array.isArray(data.options) && data.options.length === 1) {
             const sub = data.options[0];
             if (object(sub) && sub.type === 1 && (sub.name === "connect" || sub.name === "disconnect")) {
@@ -81,14 +81,15 @@ async function result(bytes: Buffer, signature: string, stamp: string, send: typ
         if (!object(value)) return messageData(unavailable);
         const text = value[res.ok ? "message" : "error"];
         // Only the separate URL field may introduce a link.
-        if (typeof text !== "string" || !text.trim() || text.length > 1500 ||
-            !/^[\p{L}\p{M}\p{N} ,.'’“”!?():;–—/-]+$/u.test(text) ||
+        if (typeof text !== "string" || !text.trim() || text.length > 1800 ||
+            !/^[\p{L}\p{M}\p{N} \n%,·.'’“”!?():;–—/-]+$/u.test(text) ||
             /(?:[.:]\S|\/\/)/u.test(text)) return messageData(unavailable);
         if (!res.ok || value.url === undefined) return messageData(text);
-        const pattern = command === "stats" ? overview : command === "loggame" ? grant : null;
+        const stats = command === "stats" || command === "standings" || command === "lastsession";
+        const pattern = stats ? overview : command === "loggame" ? grant : null;
         if (typeof value.url !== "string" || !pattern?.test(value.url)) return messageData(unavailable);
         return { ...messageData(text), components: [{ type: 1, components: [
-            { type: 2, style: 5, label: command === "stats" ? "View pod stats" : "Record a game", url: value.url },
+            { type: 2, style: 5, label: stats ? "View pod stats" : "Record a game", url: value.url },
         ] }] };
     } catch { return messageData(unavailable); }
 }

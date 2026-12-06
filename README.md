@@ -5,6 +5,7 @@ A guild-only Discord app for recording a pod's games on [EDHspace](https://edhsp
 ## Pod commands
 
 - **`/stats`** — Any member of the paired server can get a read-only overview link when the pod leader has enabled overview sharing. Anyone with the link can open it without signing in. **Revoke all overview links** disables it until the leader creates a new overview link.
+- In the website's selected stats pilot servers, `/stats` also shows a 30-day game snapshot. **`/standings`** shows wins and win rates for that period; **`/lastsession`** summarizes games from the latest played calendar date in the pod's timezone. Draft results are excluded. The website registers these pilot commands when a leader refreshes Discord commands in pod settings; the standalone registrar deliberately retains the base command set. Replies are private and require overview sharing.
 
 - **`/pod connect code:<code>`** — Any member can pair the server with a current code from a pod leader for that server. Older pilot codes that aren't tied to a server still require **Manage Server**.
 - **`/loggame`** — Any member of the paired server can request a private link to the web tracker. The first person to claim it can record one Commander game, Pauper EDH game, or draft result without an EDHspace account. Run the command again for the next game.

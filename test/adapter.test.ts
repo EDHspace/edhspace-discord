@@ -146,7 +146,7 @@ it("returns plain service errors privately and fails closed on malformed replies
 
 it("offers the signed-out overview button only for a matching command and destination", async () => {
     const shared = `https://edhspace.com/pods/360a8cd4-fd77-4c48-bb3e-632a2aab61dd/shared#token=${"Z".repeat(43)}`;
-    for (const [name, url] of [["stats", shared], ["loggame", shared], ["stats", link],
+    for (const [name, url] of [["stats", shared], ["standings", shared], ["lastsession", shared], ["loggame", shared], ["stats", link],
         ["stats", shared.replace(".com/", ".com.example/")]]) {
         let body;
         const answer = run({ ...base, data: { type: 1, name } }, async (_, init) => {
@@ -156,7 +156,7 @@ it("offers the signed-out overview button only for a matching command and destin
         });
         assert.deepEqual(answer.reply, { type: 5, data: { flags: 64 } });
         await answer.finish!();
-        assert.deepEqual(body, name === "stats" && url === shared
+        assert.deepEqual(body, ["stats", "standings", "lastsession"].includes(name) && url === shared
             ? { content: "Open the overview.", allowed_mentions: { parse: [] },
                 components: [{ type: 1, components: [{ type: 2, style: 5, label: "View pod stats", url }] }] }
             : { content: "EDHspace couldn't complete this command. Try again in a moment.", allowed_mentions: { parse: [] } });
@@ -183,6 +183,21 @@ it("previews offline and registers only after explicit opt-in, without deleting 
             const { contexts, integration_types, ...rest } = preview[calls++ % preview.length];
             assert.deepEqual(command, guild ? rest : { ...rest, contexts, integration_types });
             return new Response();
+        });
+
+        it("renders a bounded native session summary with no mention parsing", async () => {
+            const shared = `https://edhspace.com/pods/360a8cd4-fd77-4c48-bb3e-632a2aab61dd/shared#token=${"Z".repeat(43)}`;
+            const message = "Friday · Last session · 2026-12-05\n3 games · 1 draw\n1. Quinn — 1 win / 3 games (33%)";
+            let body;
+            const answer = run({ ...base, data: {type: 1, name: "lastsession"} }, async (_, init) => {
+                if (init?.method !== "PATCH") return Response.json({message, url: shared});
+                body = JSON.parse(String(init.body));
+                return new Response();
+            });
+            assert.deepEqual(answer.reply, {type: 5, data: {flags: 64}});
+            await answer.finish!();
+            assert.equal(body.content, message);
+            assert.deepEqual(body.allowed_mentions, {parse: []});
         });
     }
     assert.equal(calls, 6);
