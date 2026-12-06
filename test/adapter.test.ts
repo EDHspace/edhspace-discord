@@ -163,11 +163,40 @@ it("offers the signed-out overview button only for a matching command and destin
     }
 });
 
+it("offers Wrapped privately only for its exact signed-out recap destination", async () => {
+    const shared = `https://edhspace.com/pods/360a8cd4-fd77-4c48-bb3e-632a2aab61dd/shared#token=${"Z".repeat(43)}`;
+    const wrapped = shared.replace("/shared#", "/shared?wrapped=latest#");
+    const wrongLinks = [
+        shared, link, wrapped.replace("latest", "2026"), wrapped.replace("latest", "latest&extra=1"),
+        wrapped.replace("?wrapped=latest", "?extra=1&wrapped=latest"), wrapped.replace(".com/", ".com.example/"),
+        wrapped.replace("https:", "http:"), wrapped.replace("/shared?", "/shared/?"),
+        wrapped.slice(0, -1), wrapped + "&extra=1",
+    ];
+    for (const [name, url] of [
+        ["wrapped", wrapped], ...wrongLinks.map(url => ["wrapped", url]),
+        ...["stats", "standings", "lastsession", "loggame"].map(name => [name, wrapped]),
+    ]) {
+        let body;
+        const answer = run({ ...base, data: { type: 1, name } }, async (_, init) => {
+            if (init?.method !== "PATCH") return Response.json({ message: "Anyone with this link can view Pod Wrapped without signing in.", url });
+            body = JSON.parse(String(init.body));
+            return new Response();
+        });
+        assert.deepEqual(answer.reply, { type: 5, data: { flags: 64 } });
+        await answer.finish!();
+        assert.deepEqual(body, name === "wrapped" && url === wrapped
+            ? { content: "Anyone with this link can view Pod Wrapped without signing in.", allowed_mentions: { parse: [] },
+                components: [{ type: 1, components: [{ type: 2, style: 5, label: "View Pod Wrapped", url }] }] }
+            : { content: "EDHspace couldn't complete this command. Try again in a moment.", allowed_mentions: { parse: [] } });
+    }
+    checkPrivate({ ...base, data: { type: 1, name: "wrapped", options: [{ type: 3, name: "year", value: "2026" }] } });
+});
+
 it("previews offline and registers only after explicit opt-in, without deleting other commands", async () => {
     let calls = 0;
     const env = { DISCORD_APPLICATION_ID: "123", DISCORD_BOT_TOKEN: "test-token" };
     const preview = JSON.parse(await register([], {}, noRequests));
-    assert.deepEqual(preview.map((c: { name: string }) => c.name), ["loggame", "stats", "pod"]);
+    assert.deepEqual(preview.map((c: { name: string }) => c.name), ["loggame", "stats", "wrapped", "pod"]);
     assert.equal(preview.find((c: { name: string }) => c.name === "pod").default_member_permissions, null);
     for (const args of [["--apply"], ["--guild", "456"], ["--apply", "--guild"], ["--apply", "--guild", "abc"], ["--apply", "--all"]]) {
         await assert.rejects(register(args, env, noRequests), /Usage/);
@@ -186,7 +215,7 @@ it("previews offline and registers only after explicit opt-in, without deleting 
         });
 
     }
-    assert.equal(calls, 6);
+    assert.equal(calls, 8);
     await assert.rejects(register(["--apply", "--guild", "456"], env, async () => new Response("sensitive error", { status: 429 })), /HTTP 429/);
 });
 

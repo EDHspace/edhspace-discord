@@ -5,6 +5,7 @@ const service = "https://edhspace.com/api/pods?discord=interaction";
 const unavailable = "EDHspace couldn't complete this command. Try again in a moment.";
 const grant = /^https:\/\/edhspace\.com\/pod-log#[\da-fA-F]{8}-(?:[\da-fA-F]{4}-){3}[\da-fA-F]{12}\.[A-Za-z0-9_-]{43}$/;
 const overview = /^https:\/\/edhspace\.com\/pods\/[\da-fA-F]{8}-(?:[\da-fA-F]{4}-){3}[\da-fA-F]{12}\/shared#token=[A-Za-z0-9_-]{43}$/;
+const wrapped = /^https:\/\/edhspace\.com\/pods\/[\da-fA-F]{8}-(?:[\da-fA-F]{4}-){3}[\da-fA-F]{12}\/shared\?wrapped=latest#token=[A-Za-z0-9_-]{43}$/;
 const object = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 export const snowflake = (x: unknown): x is string => typeof x === "string" && /^[1-9]\d{0,19}$/.test(x);
 
@@ -29,7 +30,7 @@ export function signed(key: KeyObject, bytes: Buffer, stamp?: string, signature?
 
 function commandError(data: unknown, permissions: unknown) {
     if (object(data) && data.type === 1) {
-        if (["loggame", "stats", "standings", "lastsession"].includes(String(data.name)) && data.options === undefined) return;
+        if (["loggame", "stats", "standings", "lastsession", "wrapped"].includes(String(data.name)) && data.options === undefined) return;
         if (data.name === "pod" && Array.isArray(data.options) && data.options.length === 1) {
             const sub = data.options[0];
             if (object(sub) && sub.type === 1 && (sub.name === "connect" || sub.name === "disconnect")) {
@@ -47,7 +48,7 @@ function commandError(data: unknown, permissions: unknown) {
             }
         }
     }
-    return "This command isn't available. Choose /stats, /loggame or a /pod command.";
+    return "This command isn't available. Choose /stats, /wrapped, /loggame or a /pod command.";
 }
 
 const messageData = (content: string) => ({ content, allowed_mentions: { parse: [] } });
@@ -86,10 +87,10 @@ async function result(bytes: Buffer, signature: string, stamp: string, send: typ
             /(?:[.:]\S|\/\/)/u.test(text)) return messageData(unavailable);
         if (!res.ok || value.url === undefined) return messageData(text);
         const stats = command === "stats" || command === "standings" || command === "lastsession";
-        const pattern = stats ? overview : command === "loggame" ? grant : null;
+        const pattern = stats ? overview : command === "wrapped" ? wrapped : command === "loggame" ? grant : null;
         if (typeof value.url !== "string" || !pattern?.test(value.url)) return messageData(unavailable);
         return { ...messageData(text), components: [{ type: 1, components: [
-            { type: 2, style: 5, label: stats ? "View pod stats" : "Record a game", url: value.url },
+            { type: 2, style: 5, label: stats ? "View pod stats" : command === "wrapped" ? "View Pod Wrapped" : "Record a game", url: value.url },
         ] }] };
     } catch { return messageData(unavailable); }
 }

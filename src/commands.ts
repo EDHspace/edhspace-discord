@@ -14,6 +14,11 @@ export const commands = [
     },
     {
         ...guildCommand,
+        name: "wrapped",
+        description: "Open your pod's Wrapped recap.",
+    },
+    {
+        ...guildCommand,
         name: "pod",
         description: "Manage this server's EDHspace pod connection.",
         default_member_permissions: null,

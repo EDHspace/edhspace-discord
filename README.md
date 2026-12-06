@@ -5,6 +5,7 @@ A guild-only Discord app for recording a pod's games on [EDHspace](https://edhsp
 ## Pod commands
 
 - **`/stats`** — Any member of the paired server can get a read-only overview link when the pod leader has enabled overview sharing. Anyone with the link can open it without signing in. **Revoke all overview links** disables it until the leader creates a new overview link.
+- **`/wrapped`** — Get a private **View Pod Wrapped** button for the linked pod's latest year with games. No EDHspace login is needed. It uses the same revocable overview link as `/stats`, so overview sharing must already be enabled. For an existing paired server, its pod leader can choose **Refresh Discord commands** in pod settings once to add the command without reconnecting.
 - In the website's selected stats pilot servers, `/stats` also shows a 30-day game snapshot. **`/standings`** shows wins and win rates for that period; **`/lastsession`** summarizes games from the latest played calendar date in the pod's timezone. Draft results are excluded. The website registers these pilot commands when a leader refreshes Discord commands in pod settings; the standalone registrar deliberately retains the base command set. Replies are private and require overview sharing.
 
 - **`/pod connect code:<code>`** — Any member can pair the server with a current code from a pod leader for that server. Older pilot codes that aren't tied to a server still require **Manage Server**.
@@ -40,7 +41,7 @@ npm run commands -- --apply --guild GUILD_ID   # one pilot server
 npm run commands -- --apply --global          # only for an explicitly authorized general rollout
 ```
 
-These commands upsert `/pod`, `/stats` and `/loggame` by name without deleting other commands. Registration can partially succeed; check the chosen scope before retrying. Don't publish the token or give it to the browser.
+These commands upsert `/pod`, `/stats`, `/wrapped` and `/loggame` by name without deleting other commands. Registration can partially succeed; check the chosen scope before retrying. Don't publish the token or give it to the browser.
 
 For private testing, repeat the `--guild` command for each selected server. Install Board State in each server and pair it with a different test pod; do not disconnect the first server to add the next. Use `/stats` to check the destination before saving a real result. A game submitted during testing is saved to the paired pod's real history.
 
@@ -52,6 +53,6 @@ EDHspace independently verifies the signature, freshness, app, command, permissi
 
 The website uses **server-only** `DISCORD_BOT_TOKEN` to check live bot guild membership on claim and submit and fails closed after uninstall or if verification fails. EDHspace owns pairing, grant expiry, one-time claims and idempotent result storage; a fresh signature alone does not prevent duplicate delivery.
 
-Return JSON `{ "message": "..." }` for success, with an optional `url`; return `{ "error": "..." }` with a non-2xx status for failure. Use short plain text without markup, embedded links, codes or tokens. The adapter accepts only `https://edhspace.com/pod-log#<uuid>.<token>` for `/loggame` and `https://edhspace.com/pods/<uuid>/shared#token=<token>` for `/stats`; both tokens are 43 base64url characters. The fragment stays out of normal web requests. The adapter edits the original private reply, disables mentions and suppresses link previews. Invalid replies, timeouts and network errors produce a generic private message; failed delivery is never retried in a public channel.
+Return JSON `{ "message": "..." }` for success, with an optional `url`; return `{ "error": "..." }` with a non-2xx status for failure. Use short plain text without markup, embedded links, codes or tokens. The adapter accepts only `https://edhspace.com/pod-log#<uuid>.<token>` for `/loggame`, `https://edhspace.com/pods/<uuid>/shared#token=<token>` for the stats commands, and `https://edhspace.com/pods/<uuid>/shared?wrapped=latest#token=<token>` for `/wrapped`; all tokens are 43 base64url characters. Other query parameters and cross-command destinations are rejected. The fragment stays out of normal web requests. The adapter edits the original private reply, disables mentions and suppresses link previews. Invalid replies, timeouts and network errors produce a generic private message; failed delivery is never retried in a public channel.
 
 Don't enable request/response body logging, fetch tracing, or webhook URL logging on the adapter or proxy. Interaction tokens, pairing codes and tracker links are credentials. Test locally before an authorized test-server pilot; the offline suite doesn't certify a deployed service or Discord configuration.
