@@ -33,13 +33,16 @@ function commandError(data: unknown, permissions: unknown) {
         if (data.name === "pod" && Array.isArray(data.options) && data.options.length === 1) {
             const sub = data.options[0];
             if (object(sub) && sub.type === 1 && (sub.name === "connect" || sub.name === "disconnect")) {
-                if (typeof permissions !== "string" || !/^\d{1,20}$/.test(permissions) ||
-                    (BigInt(permissions) & 40n) === 0n) return "You need Manage Server to change this connection.";
+                if (typeof permissions !== "string" || !/^\d{1,20}$/.test(permissions))
+                    return "Couldn't verify your server permissions. Try again.";
+                if (sub.name === "disconnect" && (BigInt(permissions) & 40n) === 0n)
+                    return "You need Manage Server to disconnect this server.";
                 if (sub.name === "disconnect" && sub.options === undefined) return;
                 if (sub.name === "connect" && Array.isArray(sub.options) && sub.options.length === 1) {
                     const code = sub.options[0];
                     if (object(code) && code.type === 3 && code.name === "code" &&
-                        typeof code.value === "string" && code.value.trim()) return;
+                        typeof code.value === "string" &&
+                        /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\.[A-Za-z0-9_-]{43}$/i.test(code.value)) return;
                 }
             }
         }
@@ -102,8 +105,9 @@ export function interaction(settings: ReturnType<typeof config>, bytes: Buffer, 
     if (body.type === 1) return { status: 200, reply: { type: 1 } };
     if (body.type !== 2) return { status: 400, reply: {} };
     const owners = body.authorizing_integration_owners;
+    const podCommand = object(body.data) && body.data.name === "pod";
     if (!snowflake(body.guild_id) || (body.context !== undefined && body.context !== 0) || !object(body.member) ||
-        (owners !== undefined && (!object(owners) || owners["0"] !== body.guild_id))) {
+        ((podCommand || owners !== undefined) && (!object(owners) || owners["0"] !== body.guild_id))) {
         return { status: 200, reply: privateReply("Use this command in a Discord server.") };
     }
     const error = commandError(body.data, body.member.permissions);

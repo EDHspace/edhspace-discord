@@ -6,7 +6,7 @@ A guild-only Discord app for recording a pod's games on [EDHspace](https://edhsp
 
 - **`/stats`** — Any member of the paired server can get a read-only overview link when the pod leader has enabled overview sharing. Anyone with the link can open it without signing in. **Revoke all overview links** disables it until the leader creates a new overview link.
 
-- **`/pod connect code:<code>`** — A pod leader gets an expiring pairing code on EDHspace. A member with **Manage Server** pairs the Discord server with that code.
+- **`/pod connect code:<code>`** — Any member can pair the server with a current code from a pod leader for that server. Older pilot codes that aren't tied to a server still require **Manage Server**.
 - **`/loggame`** — Any member of the paired server can request a private link to the web tracker. The first person to claim it can record one Commander game, Pauper EDH game, or draft result without an EDHspace account. Run the command again for the next game.
 - **`/pod disconnect`** — A member with **Manage Server** disconnects the server and invalidates unused links.
 
@@ -45,7 +45,7 @@ For private testing, repeat the `--guild` command for each selected server. Inst
 
 ## Service contract
 
-For a supported guild command, the adapter checks server context and setup permissions, then acknowledges with an ephemeral deferred reply. It POSTs the **unchanged request body** and both signature headers to `https://edhspace.com/api/pods?discord=interaction` without following redirects. No shared signing secret or bot authorization header is forwarded.
+For a supported guild command, the adapter checks server context and requires **Manage Server** or **Administrator** for disconnect, then acknowledges with an ephemeral deferred reply. It POSTs the **unchanged request body** and both signature headers to `https://edhspace.com/api/pods?discord=interaction` without following redirects. EDHspace verifies the leader's code and its server binding. Creating a guild-bound code on the website updates an older manager-only `/pod` registration; for a paired server, its pod leader can choose **Refresh Discord commands** without disconnecting. No shared signing secret or bot authorization header is forwarded.
 
 EDHspace independently verifies the signature, freshness, app, command, permissions and active pairing. One Discord server pairs with one pod. On PostgreSQL, a unique index routes commands by the signed server ID and keeps competing pairing requests from connecting the same server twice. Existing pairings remain active. New servers install the same app and use their own leader-issued code; no new bot token, server-specific registration, or deployment is needed once the guild-install commands are registered globally. Deploy the website's schema migration 29 before enabling this flow. Blob-only installations retain the single-pod `DISCORD_POD_ID` pilot.
 

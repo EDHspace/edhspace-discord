@@ -5,7 +5,7 @@ export const commands = [
     {
         ...guildCommand,
         name: "loggame",
-        description: "Get a private link to record one result for your pod.",
+        description: "Open a private tracker for your pod.",
     },
     {
         ...guildCommand,
@@ -16,7 +16,7 @@ export const commands = [
         ...guildCommand,
         name: "pod",
         description: "Manage this server's EDHspace pod connection.",
-        default_member_permissions: "32", // MANAGE_GUILD
+        default_member_permissions: null,
         options: [
             {
                 type: 1,
