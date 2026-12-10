@@ -51,11 +51,11 @@ const pageSize = 12;
 export function publicBallot(b: Ballot) {
     const first = b.suggestions.slice(0, pageSize);
     const lines = first.map(s => `• ${s.name} — ${s.votes}`);
-    if (!lines.length) lines.push("No suggestions yet. Suggest the first card.");
+    if (!lines.length) lines.push("Suggest the first card for today's vote.");
     if (b.suggestions.length > first.length) lines.push(`…and ${b.suggestions.length - first.length} more. Open the ballot to see every card.`);
+    const open = button("Open ballot", `podpage:${b.id}:0`), suggest = button("Suggest a card", `podadd:${b.id}`);
     return { ...messageData([`**${b.name} · Round ${b.number}**`, `Voting closes <t:${Math.floor(b.closes / 1000)}:R>.`, ...lines].join("\n")),
-        components: [row(button("Open ballot", `podpage:${b.id}:0`), button("Suggest a card", `podadd:${b.id}`),
-            button("View on EDHspace", `podweb:${b.id}`))] };
+        components: [row(...(first.length ? [open, suggest] : [suggest, open]), button("View on EDHspace", `podweb:${b.id}`))] };
 }
 
 function ballotPage(b: Ballot, requested: number) {

@@ -61,6 +61,8 @@ Don't enable request/response body logging, fetch tracing, or webhook URL loggin
 
 Only guild `1578867231423602830` is supported. The guild must already be paired with the build's pod. No new slash command registration, gateway, player account linking, or privileged intent is required. The public post lists the current options and vote counts (first 12 for large rounds). **Open ballot** shows all options in pages of 12. Members can vote or suggest a card inside Discord regardless of whether they're signed in to EDHspace. Discord identities aren't mapped to website accounts. **View on EDHspace** gives only the requesting member the shared build link; anyone they forward it to can participate.
 
+Each round starts empty. The bot invites players to suggest the first card; it never nominates cards. Members can open the ballot to see new suggestions before the public post refreshes.
+
 Prerequisites for an authorized rollout:
 
 1. Enable build sharing and the website's Discord ballot adapter. Keep the existing Discord application ID and public verification key configured on the interaction host. Configure `POD_BUILD_CHANNEL_ID` (one standard text channel) and `POD_BUILD_LINK` (the complete `https://edhspace.com/pods/<pod-uuid>/builds/<build-uuid>#token=<share-token>` link) **server-side** on the interaction host and scheduler. Missing or invalid settings disable ballot interactions without affecting existing commands. Do not log, commit, or put the link in a public channel message.

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { it } from "node:test";
-import { buildConfig, pilotGuild } from "../src/ballot.ts";
+import { buildConfig, pilotGuild, publicBallot } from "../src/ballot.ts";
 import { config, interaction } from "../src/interactions.ts";
 import { postBallot } from "../src/post-ballot.ts";
 
@@ -32,6 +32,13 @@ function run(body: object, send = never, cfg = settings) {
     const sig = sign(null, Buffer.concat([Buffer.from(stamp), raw]), key.privateKey).toString("hex");
     return { answer: interaction(cfg, raw, stamp, sig, send), raw, stamp, sig };
 }
+
+it("leads with suggesting until players have submitted cards to vote on", () => {
+    const current = { name: "Pod build", id: round, number: 2, closes: Date.now() };
+    const actions = (items: typeof suggestions) => JSON.stringify(publicBallot({ ...current, suggestions: items }).components[0].components[0]);
+    assert.match(actions([]), /podadd:/);
+    assert.match(actions(suggestions.slice(0, 1)), /podpage:/);
+});
 
 it("limits bearer links, rejects off-pilot, malformed and disabled components before I/O", () => {
     for (const link of [undefined, env.POD_BUILD_LINK.replace("https:", "http:"),
