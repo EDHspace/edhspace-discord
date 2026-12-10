@@ -1,5 +1,6 @@
 {
   "framework": null,
+  "git": { "deploymentEnabled": { "pilot/discord-pod-build-ballot": false } },
   "outputDirectory": "public",
   "functions": { "api/interactions.ts": { "maxDuration": 30 } }
 }

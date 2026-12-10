@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "node src/server.ts",
+    "ballot:post": "node src/post-ballot.ts",
     "test": "node --test test/*.test.ts",
     "commands": "node src/register.ts"
   }
