@@ -16,11 +16,25 @@ export function buildConfig(env: NodeJS.ProcessEnv) {
 type Settings = NonNullable<ReturnType<typeof buildConfig>>;
 type Suggestion = { id: string; name: string; votes: number };
 type Ballot = { name: string; id: string; number: number; closes: number; suggestions: Suggestion[] };
+type Round = Omit<Ballot, "closes">;
+const pairedEndpoint = "https://edhspace.com/api/pods?discord=build-ballot";
 
 // Don't let card/build names become Discord markup, mentions, links or multiple lines.
 const nameText = (value: string) => value.replace(/[\p{C}\s]+/gu, " ").trim()
     .replace(/[\\`*_~|<>\[\]#@:.]/g, c => String.fromCharCode(c.charCodeAt(0) + 0xfee0)).slice(0, 100);
 const count = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+
+function readRound(value: unknown): Round {
+    if (!object(value) || typeof value.name !== "string" || !object(value.round)) throw new Error("Invalid build.");
+    const r = value.round;
+    if (!isId(r.id) || !count(r.number) || !r.number || !Array.isArray(r.suggestions)) throw new Error("Invalid round.");
+    const suggestions = r.suggestions.map((s: unknown) => {
+        if (!object(s) || !isId(s.id) || typeof s.name !== "string" || !nameText(s.name) || !count(s.votes))
+            throw new Error("Invalid suggestion.");
+        return { id: s.id, name: nameText(s.name), votes: s.votes };
+    });
+    return { name: nameText(value.name), id: r.id, number: r.number, suggestions };
+}
 
 export async function activeBallot(settings: Settings, send: typeof fetch, now = Date.now()): Promise<Ballot | undefined> {
     const res = await send(settings.endpoint, { redirect: "error", signal: AbortSignal.timeout(8000),
@@ -30,18 +44,12 @@ export async function activeBallot(settings: Settings, send: typeof fetch, now =
     if (!object(value)) throw new Error("Invalid build.");
     if (value.status === "completed" || value.status === "archived") return;
     const r = value.round;
-    if (value.status !== "active" || typeof value.name !== "string" || !object(r) || !isId(r.id) ||
-        !count(r.number) || !r.number || typeof r.closesAt !== "string" || !Array.isArray(r.suggestions))
+    if (value.status !== "active" || !object(r) || typeof r.closesAt !== "string")
         throw new Error("Invalid round.");
     const closes = Date.parse(r.closesAt);
     if (!Number.isFinite(closes)) throw new Error("Invalid deadline.");
     if (closes <= now) return;
-    const suggestions = r.suggestions.map((s: unknown) => {
-        if (!object(s) || !isId(s.id) || typeof s.name !== "string" || !nameText(s.name) || !count(s.votes))
-            throw new Error("Invalid suggestion.");
-        return { id: s.id, name: nameText(s.name), votes: s.votes };
-    });
-    return { name: nameText(value.name), id: r.id, number: r.number, closes, suggestions };
+    return { ...readRound(value), closes };
 }
 
 const row = (...components: object[]) => ({ type: 1, components });
@@ -58,16 +66,19 @@ export function publicBallot(b: Ballot) {
         components: [row(...(first.length ? [open, suggest] : [suggest, open]), button("View on EDHspace", `podweb:${b.id}`))] };
 }
 
-function ballotPage(b: Ballot, requested: number) {
+const ballotId = (action: string, round: string, build?: string) =>
+    build ? `db:${action}:${build}:${round}` : `pod${action}:${round}`;
+
+function ballotPage(b: Round, requested: number, build?: string) {
     const pages = Math.max(1, Math.ceil(b.suggestions.length / pageSize));
     const page = Math.min(requested, pages - 1);
     const items = b.suggestions.slice(page * pageSize, (page + 1) * pageSize);
     const nav = [];
-    if (page > 0) nav.push(button("Previous", `podpage:${b.id}:${page - 1}`));
-    if (page + 1 < pages) nav.push(button("Next", `podpage:${b.id}:${page + 1}`));
-    nav.push(button("Suggest a card", `podadd:${b.id}`));
+    if (page > 0) nav.push(button("Previous", `${ballotId("page", b.id, build)}:${page - 1}`));
+    if (page + 1 < pages) nav.push(button("Next", `${ballotId("page", b.id, build)}:${page + 1}`));
+    nav.push(button("Suggest a card", ballotId("add", b.id, build)));
     const components = [];
-    if (items.length) components.push(row({ type: 3, custom_id: `podvote:${b.id}`, placeholder: "Vote for a card",
+    if (items.length) components.push(row({ type: 3, custom_id: ballotId("vote", b.id, build), placeholder: "Vote for a card",
         options: items.map(s => ({ label: s.name, value: s.id, description: `${s.votes} ${s.votes === 1 ? "vote" : "votes"}` })) }));
     components.push(row(...nav));
     return { ...messageData(items.length ? `Round ${b.number} · Page ${page + 1} of ${pages}` : "No suggestions yet. Suggest the first card."), components };
@@ -85,41 +96,67 @@ function cardField(data: Record<string, unknown>) {
 export function buildInteraction(settings: Settings | undefined, app: string, body: Record<string, unknown>, bytes: Buffer,
     stamp: string, signature: string, send: typeof fetch) {
     const data = body.data;
-    if (!settings || body.guild_id !== pilotGuild || body.channel_id !== settings.channel ||
+    if (body.guild_id !== pilotGuild || !snowflake(body.channel_id) ||
         (body.context !== undefined && body.context !== 0) || !object(body.member) || !object(body.member.user) ||
         !snowflake(body.member.user.id) || !object(body.authorizing_integration_owners) ||
         body.authorizing_integration_owners["0"] !== pilotGuild || !object(data) || typeof data.custom_id !== "string")
         return { status: 200, reply: privateReply("This ballot isn't available here.") };
-    const [action, round, page, ...extra] = data.custom_id.split(":");
+    const parts = data.custom_id.split(":");
+    const paired = parts[0] === "db";
+    const build = paired ? parts[2] : undefined;
+    if (paired ? !isId(build) : !settings || body.channel_id !== settings.channel || !parts[0].startsWith("pod"))
+        return { status: 200, reply: privateReply("This ballot isn't available here.") };
+    const action = paired ? parts[1] : parts[0].slice(3);
+    const [round, page, ...extra] = parts.slice(paired ? 3 : 1);
+    const forward = () => send(paired ? pairedEndpoint : settings!.endpoint, {
+        method: "POST", redirect: "error", signal: AbortSignal.timeout(12000),
+        headers: { "content-type": "application/json", "x-signature-timestamp": stamp, "x-signature-ed25519": signature,
+            ...(!paired ? { "x-pod-token": settings!.token } : {}) }, body: new Uint8Array(bytes),
+    });
     const click = body.type === 3 && data.component_type === 2;
     if (isId(round) && !extra.length) {
-        if (click && page === undefined && action === "podadd") return { status: 200, reply: { type: 9, data: {
-            title: "Suggest a card", custom_id: `podsuggest:${round}`, components: [row({
+        if (click && page === undefined && action === "add") return { status: 200, reply: { type: 9, data: {
+            title: "Suggest a card", custom_id: ballotId("suggest", round, build), components: [row({
                 type: 4, style: 1, custom_id: "card", label: "Card name", required: true, max_length: 200,
             })],
         } } };
-        if (click && page === undefined && action === "podweb") return { status: 200, reply: {
-            type: 4, data: { ...messageData("Anyone with this link can participate in the build. Share it only with your pod."),
-                flags: 64, components: [row({ type: 2, style: 5, label: "Open shared build", url: settings.link })] },
-        } };
-        if (click && action === "podpage" && /^\d{1,6}$/.test(page ?? "")) return privateUpdate(app, body.token, send, async () => {
+        if (click && page === undefined && action === "web") {
+            const web = (url: string) => ({ ...messageData("Anyone with this link can participate in the build. Share it only with your pod."),
+                components: [row({ type: 2, style: 5, label: "Open shared build", url })] });
+            if (!paired) return { status: 200, reply: { type: 4, data: { ...web(settings!.link), flags: 64 } } };
+            return privateUpdate(app, body.token, send, async () => {
+                try {
+                    const res = await forward();
+                    const v = await smallJson(res);
+                    if (res.ok && object(v) && typeof v.url === "string") {
+                        const match = v.url.match(buildLink);
+                        if (match && match[0] === v.url && match[2] === build) return web(v.url);
+                    }
+                } catch { /* Don't expose unverified links or service errors. */ }
+                return messageData(unavailable);
+            });
+        }
+        if (click && action === "page" && /^\d{1,6}$/.test(page ?? "")) return privateUpdate(app, body.token, send, async () => {
             try {
-                const b = await activeBallot(settings, send);
-                return b?.id === round ? ballotPage(b, Number(page)) : messageData("That round has closed. Use the current ballot.");
+                let b;
+                if (paired) {
+                    const res = await forward();
+                    if (!res.ok) { await res.body?.cancel(); return messageData(unavailable); }
+                    b = readRound(await smallJson(res, 1024 * 1024));
+                } else b = await activeBallot(settings!, send);
+                return b?.id === round ? ballotPage(b, Number(page), build) : messageData("That round has closed. Use the current ballot.");
             } catch { return messageData(unavailable); }
         });
-        const vote = action === "podvote" && body.type === 3 && data.component_type === 3 &&
+        const vote = action === "vote" && body.type === 3 && data.component_type === 3 &&
             Array.isArray(data.values) && data.values.length === 1 && isId(data.values[0]);
-        const suggest = action === "podsuggest" && body.type === 5 && cardField(data);
+        const suggest = action === "suggest" && body.type === 5 && cardField(data);
         if (page === undefined && (vote || suggest)) return privateUpdate(app, body.token, send, async () => {
             try {
-                const res = await send(settings.endpoint, { method: "POST", redirect: "error", signal: AbortSignal.timeout(12000),
-                    headers: { "content-type": "application/json", "x-pod-token": settings.token,
-                        "x-signature-timestamp": stamp, "x-signature-ed25519": signature }, body: new Uint8Array(bytes) });
+                const res = await forward();
                 const v = await smallJson(res);
                 const text = object(v) && v[res.ok ? "message" : "error"];
                 if (typeof text === "string" && text.trim() && text.length <= 1000 && !/[@<>\[\]`]|https?:/i.test(text) &&
-                    !text.includes(settings.token) && !text.includes(String(body.token))) return messageData(text);
+                    (!settings || !text.includes(settings.token)) && !text.includes(String(body.token))) return messageData(text);
             } catch { /* The website may have saved the action even if delivery failed. */ }
             return messageData("Couldn't confirm your choice. Check the ballot before trying again.");
         });

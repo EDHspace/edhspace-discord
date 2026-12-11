@@ -63,7 +63,21 @@ Only guild `1578867231423602830` is supported. The guild must already be paired 
 
 Each round starts empty. The bot invites players to suggest the first card; it never nominates cards. Members can open the ballot to see new suggestions before the public post refreshes.
 
-Prerequisites for an authorized rollout:
+### Website-paired ballots
+
+For ballots posted through the website's channel binding, the interaction adapter needs only its existing Discord application ID and public verification key. No channel ID, build link, bot token or local scheduler is required by the adapter. EDHspace verifies the signed channel and its binding to this build and round before returning data or saving a choice.
+
+The adapter checks the Discord signature, application, pilot guild, guild installation and member before handling `db:<action>:<build UUID>:<round UUID>` controls:
+
+- `add` opens a **Suggest a card** modal immediately, without a network request. `suggest` submits the `card` text input; `vote` submits one selected suggestion UUID.
+- `page` takes an additional zero-based `:<page>` suffix. The website returns `{name,round:{id,number,suggestions:[{id,name,votes}]}}`; the adapter checks the round and shows up to 12 choices privately.
+- `web` expects `{url}`. Only an HTTPS shared-build link on `edhspace.com` for the requested build is shown, in a private reply.
+
+For `suggest`, `vote`, `page` and `web`, the adapter defers privately, then POSTs the original Discord bytes and both signature headers to `https://edhspace.com/api/pods?discord=build-ballot`. It doesn't follow redirects or send a share token header. Writes return `{message}`; a failed write isn't automatically retried. Never log the signed interaction or returned share link.
+
+### Legacy single-channel scheduler
+
+The `pod…` controls on existing posts still use their original configuration and endpoint. The following prerequisites apply only to that flow:
 
 1. Enable build sharing and the website's Discord ballot adapter. Keep the existing Discord application ID and public verification key configured on the interaction host. Configure `POD_BUILD_CHANNEL_ID` (one standard text channel) and `POD_BUILD_LINK` (the complete `https://edhspace.com/pods/<pod-uuid>/builds/<build-uuid>#token=<share-token>` link) **server-side** on the interaction host and scheduler. Missing or invalid settings disable ballot interactions without affecting existing commands. Do not log, commit, or put the link in a public channel message.
 2. Install the same bot in the pilot guild. Grant **View Channel** and **Send Messages** in the selected channel only. The scheduler needs a server-only `DISCORD_BOT_TOKEN`; the interaction adapter does not. The **website** independently needs the pilot channel ID, app ID, verification key and bot token for installation checks. Before each channel post or edit the sender fetches that channel from Discord and checks its ID, text-channel type and exact guild ID.

@@ -102,6 +102,73 @@ it("pages over all current choices privately and rejects last round's ballot", a
     }
 });
 
+const pairedSettings = config({ DISCORD_PUBLIC_KEY: env.DISCORD_PUBLIC_KEY, DISCORD_APPLICATION_ID: app });
+const pair = (action: string) => `db:${action}:${build}:${round}`;
+
+it("opens a paired suggestion modal immediately and rejects invalid signed contexts and controls", () => {
+    const data = click(pair("add"));
+    const { answer } = run({ ...base, data }, never, pairedSettings);
+    assert.equal(answer.finish, undefined);
+    assert.deepEqual((answer.reply as {type:number}).type, 9);
+    assert.match(JSON.stringify(answer.reply), new RegExp(pair("suggest")));
+    for (const patch of [{ guild_id: channel }, { context: 1 }, { authorizing_integration_owners: {} },
+        { member: { user: {} } }, { type: 5 }, { data: click(`db:add:invalid:${round}`) },
+        { data: click(`${pair("web")}:0`) }, { data: click(pair("page")) }, { data: click(`${pair("page")}:-1`) },
+        { data: { ...vote, custom_id: pair("vote"), values: [] } }, { type: 5, data: { custom_id: pair("suggest"), components: [] } }]) {
+        const rejected = run({ ...base, data, ...patch }, never, pairedSettings).answer;
+        assert.equal(rejected.finish, undefined);
+        assert.equal((rejected.reply as {data:{flags:number}}).data.flags, 64);
+    }
+});
+
+async function pairedReply(data: object, type: number, result: unknown, cfg = pairedSettings, status = 200) {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const { answer, raw, stamp, sig } = run({ ...base, channel_id: "987654321012345680", data, type }, async (url, init) => {
+        calls.push({ url: String(url), init });
+        return init?.method === "PATCH" ? new Response() : Response.json(result, { status });
+    }, cfg);
+    assert.deepEqual(answer.reply, { type: 5, data: { flags: 64 } });
+    assert.equal(calls.length, 0);
+    await answer.finish!();
+    assert.deepEqual(calls.map(c => c.url), ["https://edhspace.com/api/pods?discord=build-ballot",
+        `https://discord.com/api/v10/webhooks/${app}/${base.token}/messages/@original`]);
+    assert.equal(calls[0].init?.method, "POST");
+    assert.equal(calls[0].init?.redirect, "error");
+    assert.deepEqual(calls[0].init?.headers, { "content-type": "application/json",
+        "x-signature-ed25519": sig, "x-signature-timestamp": stamp });
+    assert.deepEqual(Buffer.from(calls[0].init?.body as Uint8Array), raw);
+    return JSON.parse(String(calls[1].init?.body));
+}
+
+it("keeps pages, votes, and suggestions on the signed build and round without legacy settings", async () => {
+    const page = click(`${pair("page")}:1`);
+    const result = { name: "Pod build", round: { id: round, number: 2, suggestions } };
+    const reply = await pairedReply(page, 3, result);
+    const menu = reply.components[0].components[0];
+    assert.equal(menu.options[0].value, suggestions[12].id);
+    assert.equal(menu.custom_id, pair("vote"));
+    assert.deepEqual(reply.components[1].components.map((b: { custom_id: string }) => b.custom_id),
+        [`${pair("page")}:0`, `${pair("page")}:2`, pair("add")]);
+    for (const bad of [{ ...result, round: { ...result.round, id: build } },
+        { ...result, round: { ...result.round, suggestions: [{ id: "x", name: "Opt", votes: 1 }] } }])
+        assert.equal((await pairedReply(page, 3, bad)).components, undefined);
+    for (const [type, data] of [[3, { ...vote, custom_id: menu.custom_id }], [5, { ...suggest, custom_id: pair("suggest") }]] as const) {
+        assert.equal((await pairedReply(data, type, { message: "Choice saved." })).content, "Choice saved.");
+    }
+});
+
+it("offers only a validated private link for the exact paired build, independent of legacy settings", async () => {
+    const web = click(pair("web")), url = env.POD_BUILD_LINK;
+    assert.equal((await pairedReply(web, 3, { url }, settings)).components[0].components[0].url, url);
+    for (const invalid of [url.replace(build, pod), url.replace(".com/", ".com.example/"), url + "\n", url + "?extra",
+        url.replace("https:", "http:"), url.replace("#token=", "?token=")]) {
+        const reply = await pairedReply(web, 3, { url: invalid }, settings);
+        assert.equal(reply.components, undefined);
+        assert.ok(!JSON.stringify(reply).includes(token));
+    }
+    assert.equal((await pairedReply(web, 3, { url }, settings, 403)).components, undefined);
+});
+
 it("claims one public post per UTC day and round, and verifies the channel before every mutation", async t => {
     const db = new DatabaseSync(":memory:"); t.after(() => db.close());
     const calls: string[] = [];
