@@ -1,13 +1,14 @@
 import { createPublicKey, verify, type KeyObject } from "node:crypto";
 import { Buffer } from "node:buffer";
+import { buildConfig, buildInteraction } from "./ballot.ts";
+import { object, snowflake, privateReply, messageData, privateUpdate, smallJson } from "./replies.ts";
+export { snowflake } from "./replies.ts";
 
 const service = "https://edhspace.com/api/pods?discord=interaction";
 const unavailable = "EDHspace couldn't complete this command. Try again in a moment.";
 const grant = /^https:\/\/edhspace\.com\/pod-log#[\da-fA-F]{8}-(?:[\da-fA-F]{4}-){3}[\da-fA-F]{12}\.[A-Za-z0-9_-]{43}$/;
 const overview = /^https:\/\/edhspace\.com\/pods\/[\da-fA-F]{8}-(?:[\da-fA-F]{4}-){3}[\da-fA-F]{12}\/shared#token=[A-Za-z0-9_-]{43}$/;
 const wrapped = /^https:\/\/edhspace\.com\/pods\/[\da-fA-F]{8}-(?:[\da-fA-F]{4}-){3}[\da-fA-F]{12}\/shared\?wrapped=latest#token=[A-Za-z0-9_-]{43}$/;
-const object = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
-export const snowflake = (x: unknown): x is string => typeof x === "string" && /^[1-9]\d{0,19}$/.test(x);
 
 export function config(env: NodeJS.ProcessEnv) {
     if (!snowflake(env.DISCORD_APPLICATION_ID) || !/^[a-f\d]{64}$/i.test(env.DISCORD_PUBLIC_KEY ?? "")) {
@@ -15,6 +16,7 @@ export function config(env: NodeJS.ProcessEnv) {
     }
     return {
         applicationId: env.DISCORD_APPLICATION_ID,
+        ballot: buildConfig(env),
         key: createPublicKey({
             key: Buffer.from("302a300506032b6570032100" + env.DISCORD_PUBLIC_KEY, "hex"),
             format: "der", type: "spki",
@@ -51,26 +53,6 @@ function commandError(data: unknown, permissions: unknown) {
     return "This command isn't available. Choose /stats, /wrapped, /loggame or a /pod command.";
 }
 
-const messageData = (content: string) => ({ content, allowed_mentions: { parse: [] } });
-const privateReply = (content: string) => ({ type: 4, data: { ...messageData(content), flags: 64 } });
-
-async function smallJson(response: Response): Promise<unknown> {
-    const reader = response.body?.getReader();
-    if (!reader) throw new Error("Empty service reply");
-    const parts: Uint8Array[] = [];
-    let length = 0;
-    for (;;) {
-        const { done, value } = await reader.read();
-        if (done) return JSON.parse(Buffer.concat(parts).toString("utf8"));
-        length += value.length;
-        if (length > 16384) {
-            await reader.cancel();
-            throw new Error("Oversized service reply");
-        }
-        parts.push(value);
-    }
-}
-
 async function result(bytes: Buffer, signature: string, stamp: string, send: typeof fetch, command: unknown) {
     try {
         const res = await send(service, {
@@ -105,6 +87,8 @@ export function interaction(settings: ReturnType<typeof config>, bytes: Buffer, 
     catch { return { status: 400, reply: {} }; }
     if (!object(body) || body.application_id !== settings.applicationId) return { status: 403, reply: {} };
     if (body.type === 1) return { status: 200, reply: { type: 1 } };
+    if (body.type === 3 || body.type === 5)
+        return buildInteraction(settings.ballot, settings.applicationId, body, bytes, stamp!, signature!, send);
     if (body.type !== 2) return { status: 400, reply: {} };
     const owners = body.authorizing_integration_owners;
     const podCommand = object(body.data) && body.data.name === "pod";
@@ -115,20 +99,5 @@ export function interaction(settings: ReturnType<typeof config>, bytes: Buffer, 
     const error = commandError(body.data, body.member.permissions);
     if (error) return { status: 200, reply: privateReply(error) };
     const command = object(body.data) ? body.data.name : undefined;
-    const token = body.token;
-    if (typeof token !== "string" || !/^[A-Za-z0-9._-]{1,512}$/.test(token) || token === "." || token === "..") {
-        return { status: 400, reply: {} };
-    }
-    return {
-        status: 200, reply: { type: 5, data: { flags: 64 } },
-        async finish() {
-            const data = await result(bytes, signature!, stamp!, send, command);
-            const res = await send(`https://discord.com/api/v10/webhooks/${settings.applicationId}/${token}/messages/@original`, {
-                method: "PATCH", redirect: "error", signal: AbortSignal.timeout(5000),
-                headers: { "content-type": "application/json" }, body: JSON.stringify(data),
-            });
-            await res.body?.cancel();
-            if (!res.ok) throw new Error("Private reply could not be updated");
-        },
-    };
+    return privateUpdate(settings.applicationId, body.token, send, () => result(bytes, signature!, stamp!, send, command));
 }
