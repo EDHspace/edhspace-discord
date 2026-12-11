@@ -65,7 +65,7 @@ async function result(bytes: Buffer, signature: string, stamp: string, send: typ
         const text = value[res.ok ? "message" : "error"];
         // Only the separate URL field may introduce a link.
         if (typeof text !== "string" || !text.trim() || text.length > 1800 ||
-            !/^[\p{L}\p{M}\p{N} \n%,·.'’“”!?():;–—/-]+$/u.test(text) ||
+            !/^(?:[\p{L}\p{M}\p{N} \n%,·.'’“”!?():;–—/-]|(?<=[\p{L}\p{N}])_(?=[\p{L}\p{N}]))+$/u.test(text) ||
             /(?:[.:]\S|\/\/)/u.test(text)) return messageData(unavailable);
         if (!res.ok || value.url === undefined) return messageData(text);
         const stats = command === "stats" || command === "standings" || command === "lastsession";

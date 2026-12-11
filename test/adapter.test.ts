@@ -221,7 +221,7 @@ it("previews offline and registers only after explicit opt-in, without deleting 
 
 it("renders a bounded native session summary with no mention parsing", async () => {
     const shared = `https://edhspace.com/pods/360a8cd4-fd77-4c48-bb3e-632a2aab61dd/shared#token=${"Z".repeat(43)}`;
-    const message = "Friday · Last session · 2026-12-05\n3 games · 1 draw\n1. Quinn — 1 win / 3 games (33%)";
+    const message = "Friday · Last session · 2026-12-05\n1 game · 0 draws\n1. house_cat — 1 win / 1 game (100%)\nGame 1 (7 turns): house_cat — Dragon tokens";
     let body;
     const answer = run({ ...base, data: { type: 1, name: "lastsession" } }, async (_, init) => {
         if (init?.method !== "PATCH") return Response.json({ message, url: shared });
